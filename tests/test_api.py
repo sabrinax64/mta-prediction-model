@@ -86,6 +86,38 @@ def client(tmp_path):
     db.close()
 
 
+def test_poller_reuses_last_good_feed_for_display_only(tmp_path):
+    index = make_index()
+    good = make_batch(index)
+    failed = FeedBatch(poll_time=NOW + 30, feeds=[
+        FeedFetch("123456S", False, error="ConnectError", duration_ms=600),
+        FeedFetch("L", False, error="ConnectError", duration_ms=600),
+    ])
+    too_old = FeedBatch(poll_time=NOW + 400, feeds=[FeedFetch("123456S", False, error="x")])
+    tracker = ArrivalTracker()
+    poller = Poller(OneShotSource([good, failed, too_old]), ScheduleHolder(index), None, tracker)
+
+    async def run():
+        await poller.run(asyncio.Event())
+
+    states = []
+    poller.on_state = lambda s: _collect(states, s)
+    asyncio.run(run())
+    assert len(states) == 3
+    # 2nd cycle: everything failed, but the previous 123456S data (34s old) is still shown
+    assert states[1]["feed_ages"] == {"123456S": 34, "L": None}
+    assert len(states[1]["trains"]) == 1
+    assert poller.polls_failed == 3 and poller.polls_ok == 0  # cycle 1 had the L 503 too
+    # 3rd cycle: the cached data is > 5 min old -> not reused
+    assert states[2]["feed_ages"] == {"123456S": None} and states[2]["trains"] == []
+    # ground truth never saw the replayed message: one trip tracked from cycle 1 only
+    assert tracker.tracked_trips <= 1
+
+
+async def _collect(states, s):
+    states.append(s)
+
+
 def test_poller_records_feed_outcomes_and_broadcasts(client):
     p = client.poller
     assert p.polls_failed == 1 and p.polls_ok == 0  # one feed failed in the cycle

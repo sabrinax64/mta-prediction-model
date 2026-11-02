@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 StateCallback = Callable[[dict], Awaitable[None]]
 
+REUSE_MAX_AGE = 300  # seconds a failed feed's last good data is still shown
+
 
 class ScheduleHolder:
     """Mutable cell so the static-feed refresher can swap in a new index
@@ -85,6 +87,9 @@ class Poller:
         self.state: dict = empty_state()
         self.snapshot: Optional[Snapshot] = None
         self.feed_ages: Dict[str, Optional[int]] = {}
+        # feed name -> last successfully decoded message, reused (for display
+        # only, never for ground truth) while a feed is failing
+        self._last_good: Dict[str, object] = {}
         self.last_poll_at: Optional[int] = None
         self.polls_ok = 0
         self.polls_failed = 0
@@ -92,11 +97,36 @@ class Poller:
         self._last_purge = 0.0
 
     # -- one cycle -------------------------------------------------------------
+    def _effective_messages(self, batch: FeedBatch):
+        """(fresh messages, display messages, feed_ages). A failed feed falls
+        back to its last good message if that is < REUSE_MAX_AGE old; the
+        reported age is then the real age of that data."""
+        fresh, display = [], []
+        ages: Dict[str, Optional[int]] = {}
+        for f in batch.feeds:
+            if f.ok and f.message is not None:
+                self._last_good[f.name] = f.message
+                fresh.append(f.message)
+                display.append(f.message)
+                ts = f.feed_timestamp
+                ages[f.name] = (batch.poll_time - ts) if ts else 0
+                continue
+            prev = self._last_good.get(f.name)
+            prev_ts = int(prev.header.timestamp) if prev is not None else 0
+            if prev is not None and prev_ts and batch.poll_time - prev_ts <= REUSE_MAX_AGE:
+                display.append(prev)
+                ages[f.name] = batch.poll_time - prev_ts
+            else:
+                ages[f.name] = None
+        return fresh, display, ages
+
     async def process_batch(self, batch: FeedBatch) -> dict:
         index = self.schedule.index
-        snapshot = build_snapshot(index, batch.messages(), batch.poll_time)
-        self.snapshot = snapshot
-        self.feed_ages = batch.feed_ages()
+        fresh, display, ages = self._effective_messages(batch)
+        snapshot = build_snapshot(index, fresh, batch.poll_time)
+        display_snapshot = snapshot if len(display) == len(fresh) else build_snapshot(index, display, batch.poll_time)
+        self.snapshot = display_snapshot
+        self.feed_ages = ages
         self.last_poll_at = batch.poll_time
         if batch.all_ok:
             self.polls_ok += 1
@@ -146,8 +176,8 @@ class Poller:
             except Exception:
                 logger.exception("raw archive failed")
 
-        self.state = snapshot.to_contract(index, self.feed_ages)
-        q = snapshot.quality
+        self.state = display_snapshot.to_contract(index, self.feed_ages)
+        q = display_snapshot.quality
         logger.info(
             "poll %d: %d trains, %d matched (%.0f%%), %d stale dropped, %d outliers, "
             "%d date-shifted, %d arrivals (%d implausible dropped)",

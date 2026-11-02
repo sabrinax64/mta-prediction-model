@@ -104,7 +104,9 @@ class LiveSource(FeedSource):
         headers = {"x-api-key": MTA_API_KEY} if MTA_API_KEY else {}
         started = time.monotonic()
         try:
-            response = await client.get(url, headers=headers)
+            # Hard cap on top of httpx's own timeouts: a hung DNS lookup
+            # (seen live: macOS resolver outage) must not stall the poll loop.
+            response = await asyncio.wait_for(client.get(url, headers=headers), timeout=self.timeout + 5)
             duration = int((time.monotonic() - started) * 1000)
             if response.status_code != 200:
                 return FeedFetch(name, False, http_status=response.status_code,
