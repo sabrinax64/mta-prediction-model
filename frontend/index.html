@@ -2,17 +2,90 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>MTA Subway Delay Tracker</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>MTA Subway Tracker</title>
+  <meta name="description" content="Live MTA subway state, data quality and the MTA prediction-accuracy scoreboard." />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+        integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="/static/style.css" />
+  <script>
+    // Apply the stored theme before first paint to avoid a flash.
+    (function () {
+      try {
+        var t = localStorage.getItem("mta-theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) { /* storage unavailable */ }
+    })();
+  </script>
 </head>
 <body>
-  <header>
-    <h1>MTA Subway Delay Tracker</h1>
-    <span id="status">connecting...</span>
+  <a class="skip-link" href="#panel">Skip to panels</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-name">Subway tracker</span>
+      <span class="mode-badge" id="modeBadge" hidden>mock data</span>
+    </div>
+    <div class="topbar-status" aria-live="polite">
+      <span class="pill" id="connPill" data-state="connecting">
+        <span class="pill-dot" aria-hidden="true"></span>
+        <span class="pill-text" id="connText">connecting</span>
+      </span>
+      <button class="pill pill-btn" id="healthPill" type="button" data-level="unknown" aria-describedby="healthReason" aria-label="Data health">
+        <span class="pill-dot" aria-hidden="true"></span>
+        <span class="pill-text pill-text-long" id="healthText">data health</span>
+        <span class="pill-text pill-text-short" id="healthTextShort" aria-hidden="true">health</span>
+      </button>
+      <span class="health-reason" id="healthReason" role="tooltip" hidden></span>
+      <span class="stat num" id="updatedAge" title="Age of the latest state snapshot">updated &mdash;</span>
+      <span class="stat num" id="shownCount">&mdash; trains</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="panelToggle" type="button" aria-expanded="true" aria-controls="panel" title="Show or hide panels">
+        <span aria-hidden="true">&#9707;</span><span class="sr-only">Toggle panels</span>
+      </button>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle theme">
+        <span aria-hidden="true" id="themeIcon">&#9790;</span>
+      </button>
+    </div>
   </header>
-  <div id="map"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/static/app.js"></script>
+
+  <nav class="chips" id="chips" aria-label="Route filter">
+    <button class="chip chip-all active" type="button" data-route="*" aria-pressed="true">All</button>
+    <span class="chips-loading muted small">loading routes&hellip;</span>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="map-wrap">
+      <div id="map" class="map" aria-label="Live subway map. Press [ and ] to step through trains, Enter to open details."></div>
+      <div class="legend" id="legend" aria-label="Delay legend">
+        <div class="legend-title">Delay ring</div>
+        <ul class="legend-list" id="legendList"></ul>
+        <div class="legend-hint muted">Bullet = route · ring = delay vs schedule</div>
+      </div>
+      <div class="hover-tip" id="hoverTip" hidden></div>
+      <aside class="drawer" id="drawer" hidden role="dialog" aria-label="Train details" aria-modal="false"></aside>
+    </div>
+
+    <aside class="panel" id="panel" aria-label="Panels">
+      <div class="tabs" role="tablist" aria-label="Panels">
+        <button class="tab" role="tab" id="tab-live" type="button" aria-controls="pane-live" aria-selected="true" tabindex="0">Live</button>
+        <button class="tab" role="tab" id="tab-quality" type="button" aria-controls="pane-quality" aria-selected="false" tabindex="-1">Data quality</button>
+        <button class="tab" role="tab" id="tab-score" type="button" aria-controls="pane-score" aria-selected="false" tabindex="-1">Scoreboard</button>
+        <button class="tab tab-collapse icon-btn" id="panelCollapse" type="button" aria-label="Collapse panel" title="Collapse panel"><span aria-hidden="true">&#8964;</span></button>
+      </div>
+      <div class="pane" id="pane-live" role="tabpanel" aria-labelledby="tab-live" tabindex="0"></div>
+      <div class="pane" id="pane-quality" role="tabpanel" aria-labelledby="tab-quality" tabindex="0" hidden></div>
+      <div class="pane" id="pane-score" role="tabpanel" aria-labelledby="tab-score" tabindex="0" hidden></div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+          integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script type="module" src="/static/app.js"></script>
 </body>
 </html>

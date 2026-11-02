@@ -1,28 +1,40 @@
-"""One-off CLI: download the static GTFS feed and (re)populate the stops/routes
-reference tables in Postgres. The live app also does this at startup if no
-static feed is on disk yet; run this manually to force a refresh (MTA updates
-the static schedule periodically, e.g. around service changes).
+"""Force-refresh the static GTFS schedule on disk and sanity-check it.
 
-Usage: python -m scripts.load_static_gtfs
+The server does this itself (conditional GET at startup and every few hours);
+run this manually to force a re-download, or to inspect what's in the feed.
+
+Usage: python -m scripts.load_static_gtfs [--url URL]
 """
-import asyncio
+from __future__ import annotations
 
-from backend.gtfs_static.download import download_and_extract
-from backend.storage.db import apply_schema, close_pool, get_pool
-from backend.storage.repository import replace_reference_data
+import argparse
+import datetime as dt
+import time
+
+from backend.config import GTFS_STATIC_DIR, GTFS_STATIC_URL, NY_TZ
+from backend.gtfs_static.download import fetch_static
+from backend.gtfs_static.load import build_schedule_index
 
 
-async def main() -> None:
-    print("downloading static GTFS...")
-    gtfs_dir = download_and_extract()
-    print(f"extracted to {gtfs_dir}")
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=GTFS_STATIC_URL)
+    args = parser.parse_args()
 
-    pool = await get_pool()
-    await apply_schema()
-    await replace_reference_data(pool, gtfs_dir)
-    await close_pool()
-    print("reference tables (stops, routes) reloaded")
+    print(f"downloading {args.url} ...")
+    result = fetch_static(base=GTFS_STATIC_DIR, url=args.url, conditional=False)
+    print(f"extracted to {result.gtfs_dir} (source={result.source}, etag={result.etag})")
+
+    t0 = time.monotonic()
+    index = build_schedule_index(result.gtfs_dir, result.source)
+    today = dt.datetime.now(tz=NY_TZ).date()
+    active = index.active_service_ids(today)
+    print(f"index built in {time.monotonic() - t0:.1f}s: {index.trip_count} trips, "
+          f"{len(index.trip_stops)} with stop_times, {len(index.stops)} stops, "
+          f"{len(index.routes)} routes, {len(index.shapes)} shapes")
+    print(f"feed_version: {index.feed_version}")
+    print(f"services active today ({today}): {sorted(active)}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
