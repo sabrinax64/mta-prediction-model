@@ -265,10 +265,17 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     const g = c.getContext("2d");
     g.scale(dpr, dpr);
     const cx = (size + 4) / 2, rad = size / 2;
-    g.beginPath(); g.arc(cx, cx, rad, 0, Math.PI * 2);
+    const express = /^.+X$/.test(String(routeId));
+    g.beginPath();
+    if (express) { // MTA express variants (6X, 7X, FX) are drawn as diamonds
+      const d = rad * 1.18;
+      g.moveTo(cx, cx - d); g.lineTo(cx + d, cx); g.lineTo(cx, cx + d); g.lineTo(cx - d, cx); g.closePath();
+    } else {
+      g.arc(cx, cx, rad, 0, Math.PI * 2);
+    }
     g.fillStyle = r.color; g.fill();
     g.lineWidth = 1.5; g.strokeStyle = theme === "dark" ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)"; g.stroke();
-    const label = String(routeId).replace(/X$/, "");
+    const label = express ? String(routeId).slice(0, -1) : String(routeId);
     const fontSize = label.length > 1 ? size * 0.5 : size * 0.62;
     g.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle";

@@ -11,11 +11,14 @@ import { delayClass } from "./routes.js";
 
 export function bullet(registry, routeId, { size = "md" } = {}) {
   const r = registry.get(routeId);
-  const label = String(routeId ?? "?").replace(/X$/, "");
+  const id = String(routeId ?? "?");
+  const express = /^.+X$/.test(id); // 6X / 7X / FX: MTA draws these as diamonds
+  const label = express ? id.slice(0, -1) : id;
   return el("span", {
-    class: `bullet bullet-${size}${label.length > 1 ? " bullet-wide" : ""}`,
+    class: `bullet bullet-${size}${label.length > 1 ? " bullet-wide" : ""}${express ? " bullet-express" : ""}`,
     style: `--bg:${r.color};--fg:${r.text_color}`,
-    "aria-label": `Route ${label}`,
+    "aria-label": `Route ${label}${express ? " express" : ""}`,
+    title: express ? `${label} express (${id})` : undefined,
     text: label,
   });
 }

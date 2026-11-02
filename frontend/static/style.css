@@ -212,6 +212,8 @@ code { font-family: var(--mono); font-size: 12px; }
 .bullet-md { width: 26px; height: 26px; font-size: 13.5px; }
 .bullet-lg { width: 40px; height: 40px; font-size: 21px; }
 .bullet-wide { font-size: 0.72em; }
+.bullet-express { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transform: scale(1.12); }
+.chip-route.active .bullet-express { box-shadow: none; outline: 2px solid var(--text); outline-offset: -2px; }
 
 /* ---------- main layout ---------- */
 .main { display: grid; grid-template-columns: 1fr var(--panel-w); min-height: 0; position: relative; }

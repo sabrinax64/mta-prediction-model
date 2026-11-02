@@ -96,15 +96,15 @@ export class RouteRegistry {
       if (an !== bn) return an ? -1 : 1;
       return a.route_id.localeCompare(b.route_id);
     };
-    const out = [];
-    for (const fam of FAMILY_ORDER) {
-      if (byColor.has(fam)) {
-        out.push({ color: fam, routes: byColor.get(fam).sort(sortRoutes) });
-        byColor.delete(fam);
-      }
-    }
-    for (const [color, routes] of byColor) out.push({ color, routes: routes.sort(sortRoutes) });
-    return out;
+    // Order families by MTA's canonical trunk order, keyed on the route ids in each
+    // group (routes.txt colors vary slightly from MTA's published hexes).
+    const rank = (routes) => {
+      const ranks = routes.map((r) => FAMILY_ORDER.indexOf(MTA_FALLBACK[r.route_id] || MTA_FALLBACK[r.route_id.replace(/X$/, "")] || "")).filter((i) => i >= 0);
+      return ranks.length ? Math.min(...ranks) : FAMILY_ORDER.length;
+    };
+    const out = [...byColor.entries()].map(([color, routes]) => ({ color, routes: routes.sort(sortRoutes), rank: rank(routes) }));
+    out.sort((a, b) => a.rank - b.rank || a.color.localeCompare(b.color));
+    return out.map(({ color, routes }) => ({ color, routes }));
   }
 }
 
