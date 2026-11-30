@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: mta-tracker-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m backend.main
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: HOST
+        value: 0.0.0.0
+      - key: POLL_INTERVAL_SECONDS
+        value: "30"

@@ -119,7 +119,7 @@ export function renderLive(root, ctx, { onSelectRoute, sortMode, onSortChange })
   ]);
   root.appendChild(head);
 
-  const sparkNote = el("div", { class: "muted small" }, [
+  const sparkNote = el("div", { class: "muted small pane-live-note" }, [
     ctx.delaysError ? `Sparklines unavailable: ${ctx.delaysError}` :
       !ctx.delays ? "Loading delay history…" :
         `Sparkline: median delay, last ${Math.round((nowSec() - (ctx.delays.since ?? nowSec())) / 60)} min. Now / p90 from the live snapshot.`,

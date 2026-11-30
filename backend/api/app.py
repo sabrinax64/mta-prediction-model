@@ -5,12 +5,14 @@ the poller + static-feed refresher as background tasks, and serves the REST
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.rest import router as rest_router
@@ -82,6 +84,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="MTA Delay Tracker", lifespan=lifespan)
 app.include_router(rest_router)
+
+# The UI may be hosted on a different origin (e.g. Vercel) than this API.
+# The API is read-only and public, so GET from anywhere is fine by default;
+# set CORS_ORIGINS="https://your-app.vercel.app,https://other" to restrict.
+_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET"], allow_headers=["*"])
 
 
 @app.websocket("/ws/live")

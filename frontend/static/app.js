@@ -30,6 +30,62 @@ $("themeToggle").addEventListener("click", () => {
 });
 mql.addEventListener("change", applyThemeUi);
 
+// ---------- view options (persisted) ----------
+const VIEW_KEY = "mta-view";
+const PRESETS = {
+  minimal:  { panel: false, routeBar: false, legend: false, lines: true, stations: false, rings: false, details: false },
+  standard: { panel: true,  routeBar: true,  legend: true,  lines: true, stations: true,  rings: true,  details: false },
+  full:     { panel: true,  routeBar: true,  legend: true,  lines: true, stations: true,  rings: true,  details: true },
+};
+const view = { ...PRESETS.standard, labels: "auto" };
+try {
+  const saved = JSON.parse(localStorage.getItem(VIEW_KEY) || "null");
+  if (saved && typeof saved === "object") for (const k of Object.keys(PRESETS.standard)) if (typeof saved[k] === "boolean") view[k] = saved[k];
+  if (["auto", "letters", "dots"].includes(saved?.labels)) view.labels = saved.labels;
+} catch { /* storage unavailable */ }
+if (matchMedia("(max-width: 800px)").matches) view.panel = false;
+
+function applyView({ persist = true } = {}) {
+  const b = document.body;
+  b.classList.toggle("no-routebar", !view.routeBar);
+  b.classList.toggle("no-legend", !view.legend);
+  b.classList.toggle("simple", !view.details);
+  $("chips").hidden = !view.routeBar;
+  $("legend").hidden = !view.legend;
+  for (const cb of document.querySelectorAll("#viewMenu [data-opt]")) cb.checked = !!view[cb.dataset.opt];
+  for (const pb of document.querySelectorAll("#viewMenu [data-preset]")) {
+    const p = PRESETS[pb.dataset.preset];
+    pb.setAttribute("aria-pressed", Object.keys(p).every((k) => p[k] === view[k]) ? "true" : "false");
+  }
+  for (const lb of document.querySelectorAll("#viewMenu [data-labels]")) lb.setAttribute("aria-pressed", lb.dataset.labels === view.labels ? "true" : "false");
+  expandPanel(view.panel, { fromView: true });
+  mapCtl?.setLabelMode(view.labels);
+  mapCtl?.setLayers({ lines: view.lines, stations: view.stations, rings: view.rings });
+  setTimeout(() => mapCtl?.map.invalidateSize(), 50);
+  if (persist) { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* ignore */ } }
+}
+function setViewMenu(open) {
+  $("viewMenu").hidden = !open;
+  $("viewBtn").setAttribute("aria-expanded", open ? "true" : "false");
+}
+$("viewBtn").addEventListener("click", (ev) => { ev.stopPropagation(); setViewMenu($("viewMenu").hidden); });
+document.addEventListener("click", (ev) => { if (!ev.target.closest(".view-wrap")) setViewMenu(false); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("viewMenu").hidden) { setViewMenu(false); $("viewBtn").focus(); } });
+$("viewMenu").addEventListener("change", (ev) => {
+  const k = ev.target.dataset?.opt;
+  if (!k) return;
+  view[k] = ev.target.checked;
+  applyView();
+});
+$("viewMenu").addEventListener("click", (ev) => {
+  const lb = ev.target.closest("[data-labels]");
+  if (lb) { view.labels = lb.dataset.labels; applyView(); return; }
+  const pb = ev.target.closest("[data-preset]");
+  if (!pb) return;
+  Object.assign(view, PRESETS[pb.dataset.preset]);
+  applyView();
+});
+
 // ---------- state ----------
 const registry = new RouteRegistry();
 const ctx = {
@@ -145,7 +201,8 @@ document.querySelector(".tabs").addEventListener("keydown", (ev) => {
     setTab(TABS[n]); $(`tab-${TABS[n]}`).focus(); ev.preventDefault();
   }
 });
-function expandPanel(expanded) {
+function expandPanel(expanded, { fromView = false } = {}) {
+  if (!fromView && view.panel !== expanded) { view.panel = expanded; applyView(); return; }
   document.body.classList.toggle("panel-collapsed", !expanded);
   $("panelToggle").setAttribute("aria-expanded", expanded ? "true" : "false");
   $("panelCollapse").setAttribute("aria-label", expanded ? "Collapse panel" : "Expand panel");
@@ -339,6 +396,7 @@ async function boot() {
     onHoverTrain: showHover,
   });
   applyThemeUi();
+  applyView({ persist: false });
 
   // Keyboard train cycling on the map container.
   $("map").addEventListener("keydown", (ev) => {
@@ -381,11 +439,9 @@ async function boot() {
     if (ctx.state) updateHeader();
   }, 1000);
 
-  if (matchMedia("(max-width: 800px)").matches) expandPanel(false);
-
   // Small hook for review tooling (screenshots, console poking). Not used by the UI.
   window.__mta = {
-    setTab, expandPanel, setFilter,
+    setTab, expandPanel, setFilter, view, applyView,
     openTrain(i = 0) {
       const ids = mapCtl.visibleTrainIds();
       const id = ids[Math.min(i, ids.length - 1)];

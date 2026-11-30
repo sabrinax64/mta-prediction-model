@@ -9,7 +9,10 @@ export class ApiError extends Error {
   }
 }
 
-async function getJson(url, { timeoutMs = 15000 } = {}) {
+const BACKEND = String((typeof window !== "undefined" && window.MTA_BACKEND) || "").replace(/\/+$/, "");
+
+async function getJson(path, { timeoutMs = 15000 } = {}) {
+  const url = BACKEND + path;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -31,7 +34,7 @@ async function getJson(url, { timeoutMs = 15000 } = {}) {
 export function connectLive({ onMessage, onStatus, wsUrl, maxDelayMs = 30000 }) {
   let ws = null, attempt = 0, closed = false, timer = null;
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const url = wsUrl || `${proto}://${location.host}/ws/live`;
+  const url = wsUrl || (BACKEND ? `${BACKEND.replace(/^http/, "ws")}/ws/live` : `${proto}://${location.host}/ws/live`);
 
   function schedule() {
     if (closed) return;

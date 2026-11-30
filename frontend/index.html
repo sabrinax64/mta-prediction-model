@@ -43,7 +43,37 @@
       <span class="stat num" id="shownCount">&mdash; trains</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" id="panelToggle" type="button" aria-expanded="true" aria-controls="panel" title="Show or hide panels">
+      <div class="view-wrap">
+        <button class="btn view-btn" id="viewBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="viewMenu">
+          <span aria-hidden="true">&#9776;</span> View
+        </button>
+        <div class="view-menu" id="viewMenu" role="group" aria-label="View options" hidden>
+          <div class="vm-presets" role="group" aria-label="Presets">
+            <button class="vm-preset" type="button" data-preset="minimal">Minimal</button>
+            <button class="vm-preset" type="button" data-preset="standard">Standard</button>
+            <button class="vm-preset" type="button" data-preset="full">Full</button>
+          </div>
+          <div class="vm-title">Layout</div>
+          <label class="vm-row"><input type="checkbox" data-opt="panel" /><span>Side panel<small>Delays, data quality, scoreboard</small></span></label>
+          <label class="vm-row"><input type="checkbox" data-opt="routeBar" /><span>Route filter bar<small>Tap a route to isolate it</small></span></label>
+          <label class="vm-row"><input type="checkbox" data-opt="legend" /><span>Legend<small>What the colored rings mean</small></span></label>
+          <div class="vm-title">Map</div>
+          <label class="vm-row"><input type="checkbox" data-opt="lines" /><span>Subway lines</span></label>
+          <label class="vm-row"><input type="checkbox" data-opt="stations" /><span>Stations<small>Appear when zoomed in</small></span></label>
+          <label class="vm-row"><input type="checkbox" data-opt="rings" /><span>Delay rings<small>Color ring around each train</small></span></label>
+          <div class="vm-row vm-seg-row">
+            <span>Train labels<small>Letters can crowd the map</small></span>
+            <div class="vm-seg" role="group" aria-label="Train labels">
+              <button type="button" data-labels="auto">Auto</button>
+              <button type="button" data-labels="letters">Letters</button>
+              <button type="button" data-labels="dots">Dots</button>
+            </div>
+          </div>
+          <div class="vm-title">Detail</div>
+          <label class="vm-row"><input type="checkbox" data-opt="details" /><span>Extra details<small>Sparklines, p90, feed health, update age</small></span></label>
+        </div>
+      </div>
+      <button class="icon-btn" id="panelToggle" type="button" aria-expanded="true" aria-controls="panel" title="Show or hide side panel">
         <span aria-hidden="true">&#9707;</span><span class="sr-only">Toggle panels</span>
       </button>
       <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle theme">
@@ -86,6 +116,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
           integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="/static/config.js"></script>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

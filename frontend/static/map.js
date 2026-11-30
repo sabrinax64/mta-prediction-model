@@ -154,6 +154,7 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     worldCopyJump: false,
   });
   L.control.zoom({ position: "bottomright" }).addTo(map);
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(container);
   map.attributionControl.setPrefix(false);
 
   let theme = "dark";
@@ -166,10 +167,12 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
   let stationsLayer = null;
   let stations = [];
   let filter = null; // Set of route ids or null (all)
+  const show = { lines: true, stations: true, rings: true };
+  let labelMode = "auto"; // "auto" | "letters" | "dots"
 
   const lineWeight = () => { const z = map.getZoom(); return z <= 11 ? 2 : z <= 13 ? 3 : z <= 15 ? 4.5 : 6; };
   const stationRadius = () => { const z = map.getZoom(); return z <= 12 ? 2 : z <= 13 ? 2.8 : z <= 15 ? 3.6 : 5; };
-  const stationsVisible = () => map.getZoom() >= 11;
+  const stationsVisible = () => show.stations && map.getZoom() >= 11;
 
   function styleLine(feature) {
     const rid = feature?.properties?.route_id;
@@ -186,7 +189,8 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     try {
       if (linesLayer) map.removeLayer(linesLayer);
       shapes.load(geojson);
-      linesLayer = L.geoJSON(geojson, { style: styleLine, renderer: lineRenderer, interactive: false }).addTo(map);
+      linesLayer = L.geoJSON(geojson, { style: styleLine, renderer: lineRenderer, interactive: false });
+      if (show.lines) linesLayer.addTo(map);
     } catch (e) {
       console.warn("lines layer failed", e);
     }
@@ -255,8 +259,8 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
   let generatedAt = null;
   const spriteCache = new Map();
 
-  function sprite(routeId, size) {
-    const key = `${routeId}|${size}|${dpr}`;
+  function sprite(routeId, size, letters = true) {
+    const key = `${routeId}|${size}|${dpr}|${letters ? 1 : 0}`;
     if (spriteCache.has(key)) return spriteCache.get(key);
     const r = registry.get(routeId);
     const c = document.createElement("canvas");
@@ -276,6 +280,7 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     g.fillStyle = r.color; g.fill();
     g.lineWidth = 1.5; g.strokeStyle = theme === "dark" ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)"; g.stroke();
     const label = express ? String(routeId).slice(0, -1) : String(routeId);
+    if (!letters) { spriteCache.set(key, c); return c; }
     const fontSize = label.length > 1 ? size * 0.5 : size * 0.62;
     g.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -285,7 +290,16 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     return c;
   }
 
-  function bulletSize() { const z = map.getZoom(); return z <= 11 ? 14 : z <= 13 ? 18 : 22; }
+  function showLetters() {
+    if (labelMode === "letters") return true;
+    if (labelMode === "dots") return false;
+    return map.getZoom() >= 14 || (!!filter && filter.size <= 2); // auto: only when zoomed in or focused on a couple routes
+  }
+  function bulletSize() {
+    const z = map.getZoom();
+    if (showLetters()) return z <= 11 ? 14 : z <= 13 ? 18 : 22;
+    return z <= 11 ? 7 : z <= 13 ? 10 : 14; // plain colored dots
+  }
 
   let lastFrame = performance.now();
   let rafId = 0;
@@ -298,6 +312,7 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     if (zooming || document.hidden) return;
     const now = nowSec();
     const reduce = reducedMotion.matches;
+    const letters = showLetters();
     const size = bulletSize();
     const k = 1 - Math.exp(-dt * 5); // exponential ease toward target
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -329,13 +344,15 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
       const cls = delayClass(st.train.delay_seconds);
       const isSel = id === selectedId, isHover = id === hoverId;
       const rad = size / 2 + 3.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-      ctx.lineWidth = isSel ? 3 : 2.25;
-      ctx.strokeStyle = halo[cls];
-      ctx.setLineDash(cls === "unknown" ? [3, 3] : []);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      if (show.rings || isSel) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.lineWidth = isSel ? 3 : (letters ? 2 : 1.75);
+        ctx.strokeStyle = halo[cls];
+        ctx.setLineDash(cls === "unknown" ? [3, 3] : []);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       if (isSel || isHover) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad + 5, 0, Math.PI * 2);
@@ -343,7 +360,7 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
         ctx.strokeStyle = theme === "dark" ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.75)";
         ctx.stroke();
       }
-      const sp = sprite(st.train.route_id, size);
+      const sp = sprite(st.train.route_id, size, letters);
       const w = sp.width / dpr;
       ctx.drawImage(sp, p.x - w / 2, p.y - w / 2, w, w);
     }
@@ -414,6 +431,15 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
     rebuildStations();
   }
 
+  /** Show/hide map layers: {lines, stations, rings}. Missing keys are left alone. */
+  function setLabelMode(m) { labelMode = m === "letters" || m === "dots" ? m : "auto"; }
+
+  function setLayers(next) {
+    Object.assign(show, next);
+    if (linesLayer) { if (show.lines) { if (!map.hasLayer(linesLayer)) linesLayer.addTo(map); } else map.removeLayer(linesLayer); }
+    rebuildStations();
+  }
+
   function select(tripId) {
     selectedId = tripId;
   }
@@ -429,7 +455,7 @@ export function createMap({ container, registry, onTrainSelect, onHoverTrain }) 
   }
 
   return {
-    map, setLines, setStations, setTrains, setTheme, setFilter, select, flyToTrain, visibleTrainIds,
+    map, setLines, setStations, setTrains, setTheme, setFilter, setLayers, setLabelMode, select, flyToTrain, visibleTrainIds,
     getTrain: (id) => display.get(id)?.train || null,
     get selectedId() { return selectedId; },
     get generatedAt() { return generatedAt; },
